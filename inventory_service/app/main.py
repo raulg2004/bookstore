@@ -1,11 +1,23 @@
 import os
+from contextlib import asynccontextmanager
 from fastapi import Depends, FastAPI, HTTPException
-from sqlalchemy import text
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
-from app.database import get_db
+from app.database import Base, SessionLocal, engine, get_db
+from app import models, schemas
+from app.seed import seed_books
 
-SERVICE_NAME= os.environ.get("SERVICE_NAME", "unknown")
-app = FastAPI(title=f"{SERVICE_NAME} service")
+SERVICE_NAME= os.environ.get("SERVICE_NAME", "inventory")
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    #create the tables, then seed the books at startup once
+    Base.metadata.create_all(bind=engine)
+    with SessionLocal() as db:
+        seed_books(db)
+    yield
+
+app = FastAPI(title="Inventory service", lifespan=lifespan)
 
 @app.get("/health")
 def health(db:Session=Depends(get_db)):
@@ -14,3 +26,14 @@ def health(db:Session=Depends(get_db)):
     except Exception:
         raise HTTPException(status_code=503, detail="unreachable database")
     return {"service": SERVICE_NAME, "status":"Good Bro"}
+
+@app.get("/books", response_model=list[schemas.BookOut])
+def list_books(db: Session = Depends(get_db)):
+    return db.scalars(select(models.Book).order_by(models.Book.book_id)).all()
+
+@app.get("/books/{book_id}", response_model=schemas.BookOut)
+def get_book(book_id: int, db: Session = Depends(get_db)):
+    book = db.get(models.Book, book_id)
+    if book is None:
+        raise HTTPException(status_code=404, detail="Theeeeee book is not found lol")
+    return book

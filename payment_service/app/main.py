@@ -1,11 +1,19 @@
 import os
 from fastapi import Depends, FastAPI, HTTPException
-from sqlalchemy import text
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
-from app.database import get_db
+from app.database import Base, engine, get_db
+from contextlib import asynccontextmanager
+from app import models, schemas
 
-SERVICE_NAME= os.environ.get("SERVICE_NAME", "unknown")
-app = FastAPI(title=f"{SERVICE_NAME} service")
+SERVICE_NAME= os.environ.get("SERVICE_NAME", "payment")
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    Base.metadata.create_all(bind=engine)
+    yield
+
+app = FastAPI(title="Payment service", lifespan=lifespan)
 
 @app.get("/health")
 def health(db:Session=Depends(get_db)):
@@ -14,3 +22,35 @@ def health(db:Session=Depends(get_db)):
     except Exception:
         raise HTTPException(status_code=503, detail="unreachable database")
     return {"service": SERVICE_NAME, "status":"Good Bro"}
+
+@app.post("/payments", response_model=schemas.PaymentOut, status_code=201)
+def create_payment(payload: schemas.PaymentCreate, db: Session = Depends(get_db)):
+    exists = db.scalar(select(models.Payment).where(models.Payment.order_id == payload.order_id))
+    if exists:
+        raise HTTPException(status_code=409, detail="Payment already exists for this order")
+    payment = models.Payment(order_id=payload.order_id, amount_cents=payload.amount_cents)
+    db.add(payment)
+    db.commit()
+    db.refresh(payment)
+    return payment
+
+@app.get("/payments", response_model=list[schemas.PaymentOut])
+def list_payments(db: Session = Depends(get_db)):
+    return db.scalars(select(models.Payment).order_by(models.Payment.id)).all()
+
+@app.get("/payments/{order_id}", response_model=schemas.PaymentOut)
+def get_payment(order_id: int, db: Session = Depends(get_db)):
+    payment = db.scalar(select(models.Payment).where(models.Payment.order_id == order_id))
+    if payment is None:
+        raise HTTPException(status_code=404, detail="Payment not found :( )")
+    return payment
+
+@app.patch("/payments/{order_id}", response_model=schemas.PaymentOut)
+def update_payment(order_id: int, payload: schemas.PaymentUpdate, db: Session = Depends(get_db)):
+    payment = db.scalar(select(models.Payment).where(models.Payment.order_id == order_id))
+    if payment is None:
+        raise HTTPException(status_code=404, detail="Payment not found :( )")
+    payment.status = payload.status
+    db.commit()
+    db.refresh(payment)
+    return payment

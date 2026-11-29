@@ -6,7 +6,7 @@ DATABASE_URL = os.environ["DATABASE_URL"]
 engine = create_engine(DATABASE_URL, pool_pre_ping=True)
 SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 
-class Base (DeclarativeBase):
+class Base(DeclarativeBase):
     "all table calses will inheret from this"
     
 def get_db():

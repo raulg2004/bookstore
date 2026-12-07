@@ -1,5 +1,7 @@
 import os
 import logging
+import threading
+import uuid
 from fastapi import Depends, FastAPI, HTTPException
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
@@ -8,6 +10,7 @@ from app import models, schemas
 from contextlib import asynccontextmanager
 from app.faults import SimulatedCrash, faults
 from app.kafka_client import publish
+from app.outbox import relay_loop
 
 logging.basicConfig(level=logging.INFO)
 
@@ -16,7 +19,10 @@ SERVICE_NAME= os.environ.get("SERVICE_NAME", "order")
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     Base.metadata.create_all(bind=engine)
+    stop = threading.Event()
+    threading.Thread(target=relay_loop, args=(stop,), daemon=True, name="outbox-relay").start()
     yield
+    stop.set()
 
 app = FastAPI(title="Order service", lifespan=lifespan)
 
@@ -30,13 +36,19 @@ def health(db:Session=Depends(get_db)):
 
 @app.post("/orders", response_model=schemas.OrderOut, status_code=201)
 def create_order(payload: schemas.OrderCreate, db: Session = Depends(get_db)):
-    order = models.Order(book_id=payload.book_id, qty=payload.qty)  #defaults to PENDING
+    event_id = str(uuid.uuid4())
+    order = models.Order(book_id=payload.book_id, qty=payload.qty)
     db.add(order)
-    db.commit()   #savin it to out database
-    db.refresh(order)  #reload id / status / created_at from the DB
+    db.flush()  #gives the order its id, but nothing is committed yet
+    #the event is saved in our database, not sent anywhere
+    db.add(models.OutboxEvent(event_id=event_id,aggregate_id=str(order.id),event_type="OrderCreated",topic="order-events",
+        payload={"event_id": event_id,"type": "OrderCreated","order_id": order.id,"book_id": order.book_id,"qty": order.qty,},))
+    db.commit()  #order + outbox row become permanent together, or not at all
+    db.refresh(order)
+
     if faults.crash_after_commit:
-        raise SimulatedCrash("process died between the DB commit and the Kafka send")
-    publish("order-events", key=str(order.id), payload={"type":"OrderCreated", "order_id":order.id, "book_id":order.book_id, "qty":order.qty,},)
+        #same crash as for dual-write, but now it is harmless the even is in an outbox
+        raise SimulatedCrash("process died after the commit")
     return order
 
 @app.get("/orders", response_model=list[schemas.OrderOut])
@@ -49,6 +61,10 @@ def get_order(order_id: int, db: Session = Depends(get_db)):
     if order is None:
         raise HTTPException(status_code=404, detail="Order not found")
     return order
+
+@app.get("/admin/outbox", response_model=list[schemas.OutboxOut])
+def list_outbox(db: Session = Depends(get_db)):
+    return db.scalars(select(models.OutboxEvent).order_by(models.OutboxEvent.id)).all()
 
 @app.get("/admin/faults")
 def get_faults():

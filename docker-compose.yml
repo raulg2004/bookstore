@@ -81,6 +81,7 @@ services:
     volumes: ["./order_service/app:/code/app"]
     depends_on:
       order_db: {condition: service_healthy}
+      kafka: {condition: service_healthy}
 
   inventory_service:
     build: ./inventory_service
@@ -92,7 +93,8 @@ services:
     ports: ["8002:8000"]
     volumes: ["./inventory_service/app:/code/app"]
     depends_on:
-      inventory_db: {condition: service_healthy}
+      order_db: {condition: service_healthy}
+      kafka: {condition: service_healthy}
 
   payment_service:
     build: ./payment_service

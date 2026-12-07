@@ -12,6 +12,6 @@ class Order(Base):
     __tablename__="orders"
     id: Mapped[int] = mapped_column(primary_key=True)
     book_id: Mapped[int]
-    quantity: Mapped[int]
+    qty: Mapped[int]
     status: Mapped[str] = mapped_column(String(20), default=OrderStatus.PENDING)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

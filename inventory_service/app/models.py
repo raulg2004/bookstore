@@ -1,6 +1,7 @@
-from sqlalchemy import CheckConstraint, String
+from sqlalchemy import CheckConstraint, DateTime, String, func
 from sqlalchemy.orm import Mapped, mapped_column
 from app.database import Base
+from datetime import datetime
 
 class Book(Base):
     __tablename__ = "books"
@@ -17,3 +18,11 @@ class Book(Base):
     @property
     def available(self) -> int:
         return self.stock - self.reserved
+class Reservation(Base):
+    __tablename__ = "reservations"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    order_id: Mapped[int] = mapped_column(unique=True, index=True)
+    book_id: Mapped[int]
+    qty: Mapped[int]
+    status: Mapped[str] = mapped_column(String(20))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

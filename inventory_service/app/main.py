@@ -1,4 +1,6 @@
 import os
+import logging
+import threading
 from contextlib import asynccontextmanager
 from fastapi import Depends, FastAPI, HTTPException
 from sqlalchemy import select, text
@@ -6,7 +8,9 @@ from sqlalchemy.orm import Session
 from app.database import Base, SessionLocal, engine, get_db
 from app import models, schemas
 from app.seed import seed_books
+from app.consumer import run_consumer
 
+logging.basicConfig(level=logging.INFO)
 SERVICE_NAME= os.environ.get("SERVICE_NAME", "inventory")
 
 @asynccontextmanager
@@ -15,7 +19,10 @@ async def lifespan(app: FastAPI):
     Base.metadata.create_all(bind=engine)
     with SessionLocal() as db:
         seed_books(db)
+    stop = threading.Event()
+    threading.Thread(target=run_consumer, args=(stop,), daemon=True, name="kafka-consumer").start()
     yield
+    stop.set()
 
 app = FastAPI(title="Inventory service", lifespan=lifespan)
 
@@ -37,3 +44,7 @@ def get_book(book_id: int, db: Session = Depends(get_db)):
     if book is None:
         raise HTTPException(status_code=404, detail="Theeeeee book is not found lol")
     return book
+
+@app.get("/reservations", response_model=list[schemas.ReservationOut])
+def list_reservations(db: Session = Depends(get_db)):
+    return db.scalars(select(models.Reservation).order_by(models.Reservation.id)).all()

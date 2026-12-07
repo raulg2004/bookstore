@@ -1,4 +1,5 @@
 from pydantic import BaseModel, ConfigDict
+from datetime import datetime
 
 class BookOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -8,3 +9,12 @@ class BookOut(BaseModel):
     stock:int
     reserved:int
     available:int
+
+class ReservationOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id:int
+    order_id:int
+    book_id:int
+    qty:int
+    status:str
+    created_at:datetime

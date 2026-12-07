@@ -2,13 +2,16 @@ from datetime import datetime
 from pydantic import BaseModel, ConfigDict, Field
 
 class OrderCreate(BaseModel):
-    book_id: int
-    qty: int = Field(gt=0)  #must be at least 1
+    book_id:int
+    qty:int = Field(gt=0)  #must be at least 1
 
 class OrderOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
-    id: int
-    book_id: int
-    qty: int
-    status: str
-    created_at: datetime
+    id:int
+    book_id:int
+    qty:int
+    status:str
+    created_at:datetime
+
+class FaultsIn(BaseModel):
+    crash_after_commit:bool

@@ -8,15 +8,17 @@ class Book(Base):
     book_id: Mapped[int] = mapped_column(primary_key=True)
     title: Mapped[str] = mapped_column(String(200))
     price_cents: Mapped[int]
+    # stock = copies we own, reserved = copies held for orders still in progress
     stock: Mapped[int] = mapped_column(default=0)
     reserved: Mapped[int] = mapped_column(default=0)
-    #refusing impossible stares like reserving more than owned
+    #refusing impossible states like reserving more than owned
     __table_args__ = (CheckConstraint("stock >= 0", name="ck_stock_non_negative"),
                       CheckConstraint("reserved >= 0", name="ck_reserved_non_negative"),
                       CheckConstraint("reserved <= stock", name="ck_reserved_within_stock"))
 
     @property
     def available(self) -> int:
+        """copies that can still be reserved"""
         return self.stock - self.reserved
 class Reservation(Base):
     __tablename__ = "reservations"

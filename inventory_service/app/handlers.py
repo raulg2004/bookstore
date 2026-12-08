@@ -16,14 +16,15 @@ def reserve_stock(db: Session, cmd: dict) -> None:
     elif book.available < cmd["qty"]:
         status, reason = "FAILED", f"not enough stock (available: {book.available})"
     else:
-        book.reserved += cmd["qty"]
+        book.reserved += cmd["qty"] #only "reserved" goes up, stock changes only when the book is really sold
         status, reason = "RESERVED", None
 
-    db.add(models.Reservation(
+    db.add(models.Reservation( #save the reservation even if it failed, so we keep a record
         order_id=cmd["order_id"], book_id=cmd["book_id"], qty=cmd["qty"], status=status,
     ))
 
     if status == "RESERVED":
+        #inventory knows the price, so it sends the total to the order service
         add_event(db, EVENTS, "StockReserved", cmd["order_id"], amount_cents=book.price_cents * cmd["qty"])
     else:
         add_event(db, EVENTS, "StockFailed", cmd["order_id"], reason=reason)
@@ -31,11 +32,11 @@ def reserve_stock(db: Session, cmd: dict) -> None:
 def release_stock(db: Session, cmd: dict) -> None:
     """C1 the compensation of reserve_stock, it is nnot a rollback, it is a new action"""
     reservation = db.scalar(select(models.Reservation).where(models.Reservation.order_id == cmd["order_id"]))
-    if reservation is not None and reservation.status == "RESERVED":
+    if reservation is not None and reservation.status == "RESERVED": #only undo if it really happened, so running it twice is safe
         book = db.get(models.Book, reservation.book_id, with_for_update=True)
         book.reserved -= reservation.qty
         reservation.status = "RELEASED"
-    add_event(db, EVENTS, "StockReleased", cmd["order_id"])
+    add_event(db, EVENTS, "StockReleased", cmd["order_id"]) #always answer, so the saga can finish even if there was nothing to undo
 
 HANDLERS = {
     "ReserveStock": reserve_stock,

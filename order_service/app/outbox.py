@@ -1,3 +1,6 @@
+#here we do nnot send to Kafka directly, we save the message in the DB with the same transaction as the business change,
+#and after a backround thread sends it later
+#so in this way the message is never lost
 import logging
 import threading
 import uuid
@@ -17,16 +20,16 @@ class OutboxEvent(Base):
     """message waiting to be sent that is written in the same transaction as the business change"""
     __tablename__ = "outbox"
     id:Mapped[int] = mapped_column(primary_key=True)
-    event_id:Mapped[str] = mapped_column(String(36), unique=True)
-    aggregate_id:Mapped[str] = mapped_column(String(50))
+    event_id:Mapped[str] = mapped_column(String(36), unique=True) #unique id of the message, lets receivers spot duplicates
+    aggregate_id:Mapped[str] = mapped_column(String(50)) #the order id, also used as the Kafka key
     event_type:Mapped[str] = mapped_column(String(50))
     topic:Mapped[str] = mapped_column(String(100))
     payload:Mapped[dict] = mapped_column(JSON().with_variant(JSONB(), "postgresql"))
     created_at:Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
-    published_at:Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    published_at:Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True) #NULL = not sent yet
 
 def add_event(db: Session, topic: str, event_type: str, order_id: int, **data) -> None:
-    """save a message in the outbox and the relay sends it after the commit."""
+    """save a message in the outbox and the relay sends it after the commit, so this does not commit, the caller commits it together with its own changes"""
     event_id = str(uuid.uuid4())
     db.add(OutboxEvent(event_id=event_id, aggregate_id=str(order_id), event_type=event_type, topic=topic, payload={"event_id": event_id, "type": event_type, "order_id": order_id, **data}))
 
@@ -48,6 +51,7 @@ def publish_batch() -> int:
     return sent
 
 def relay_loop(stop: threading.Event) -> None:
+    """the backround thread, keeps sending outbox rows until stop is set"""
     while not stop.is_set():
         sent = 0
         try:
@@ -56,5 +60,5 @@ def relay_loop(stop: threading.Event) -> None:
                 log.info("Relay published %s event(s)", sent)
         except Exception as exc:
             log.warning("Relay could not publish, will retry: %s", exc)
-        if sent == 0:
+        if sent == 0:  #only sleep when there was nothing to send
             stop.wait(POLL_SECONDS)

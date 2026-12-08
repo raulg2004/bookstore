@@ -11,7 +11,7 @@ EVENTS = "delivery-events"      #where we send our answers
 def create_delivery(db: Session, cmd: dict) -> None:
     """T3: the last step of the saga, so it needs no compensation of its own."""
     failed = faults.fail_deliveries  #stands in for "no courier available"
-    db.add(models.Delivery(
+    db.add(models.Delivery( #saved even when it failed, so we keep a record
         order_id=cmd["order_id"],
         status=DeliveryStatus.FAILED if failed else DeliveryStatus.SCHEDULED,
     ))

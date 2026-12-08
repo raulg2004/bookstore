@@ -15,6 +15,6 @@ class Faults:
         #delivery service: fail every delivery
         self.fail_deliveries = False
 
-    def as_dict(self) -> dict:
+    def as_dict(self) -> dict: #current value of every switch, shown by GET /admin/faults
         return dict(vars(self))
-faults = Faults()
+faults = Faults() #one shared instance for the whole service

@@ -9,7 +9,7 @@ class DeliveryUpdate(BaseModel):
     status:Literal["PENDING", "SCHEDULED", "FAILED", "CANCELLED"]
 
 class DeliveryOut(BaseModel):
-    model_config = ConfigDict(form_attributes=True)
+    model_config = ConfigDict(from_attributes=True) #lets Pydantic read directly from SQLAlchemy objects
     id:int
     order_id:int
     status:str

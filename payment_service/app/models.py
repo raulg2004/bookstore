@@ -4,6 +4,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.database import Base
 
 class PaymentStatus:
+    #possible statuses of a delivery / payment
     PENDING = "PENDING"
     CHARGED = "CHARGED"
     FAILED = "FAILED"

@@ -15,7 +15,7 @@ logging.basicConfig(level=logging.INFO)
 SERVICE_NAME= os.environ.get("SERVICE_NAME", "payment")
 
 @asynccontextmanager
-async def lifespan(app: FastAPI):
+async def lifespan(app: FastAPI): #on startup create tables, start the outbox relay and the Kafka consumer threads and after yield stop them
     Base.metadata.create_all(bind=engine)
     stop = threading.Event()
     threading.Thread(target=relay_loop, args=(stop,), daemon=True, name="outbox-relay").start()
@@ -54,7 +54,7 @@ def list_payments(db: Session = Depends(get_db)):
 def get_payment(order_id: int, db: Session = Depends(get_db)):
     payment = db.scalar(select(models.Payment).where(models.Payment.order_id == order_id))
     if payment is None:
-        raise HTTPException(status_code=404, detail="Payment not found :( )")
+        raise HTTPException(status_code=404, detail="Payment not found :( ")
     return payment
 
 @app.patch("/payments/{order_id}", response_model=schemas.PaymentOut)

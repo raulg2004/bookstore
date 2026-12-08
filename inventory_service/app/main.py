@@ -16,8 +16,7 @@ logging.basicConfig(level=logging.INFO)
 SERVICE_NAME= os.environ.get("SERVICE_NAME", "inventory")
 
 @asynccontextmanager
-async def lifespan(app: FastAPI):
-    #create the tables, then seed the books at startup once
+async def lifespan(app: FastAPI): #on startup create tables, start the outbox relay and the Kafka consumer threads and after yield stop them
     Base.metadata.create_all(bind=engine)
     with SessionLocal() as db:
         seed_books(db)

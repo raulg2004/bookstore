@@ -10,6 +10,7 @@ SEED_BOOKS = [{"book_id": 1, "title": "A way out", "price_cents": 3999, "stock":
 ]
 
 def seed_books(db:Session) -> None:
+    """fills the books table with demo data on first start; does nothing if books already exist"""
     already_seeded = db.scalar(select(func.count()).select_from(Book)) > 0
     if already_seeded:
         return

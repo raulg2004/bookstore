@@ -4,14 +4,13 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 from app.database import Base
 
-class OrderStatus:
-    PENDING = "PENDING"
+class OrderStatus: #what the customer sees
+    PENDING = "PENDING" 
     COMPLETED = "COMPLETED"
     CANCELLED = "CANCELLED"
 
 class Step:
     """where the saga is right now, the step that we are waiting for"""
-
     RESERVING_STOCK = "RESERVING_STOCK"  #T1
     CHARGING_PAYMENT = "CHARGING_PAYMENT"  #T2
     CREATING_DELIVERY = "CREATING_DELIVERY"  #T3
@@ -20,7 +19,7 @@ class Step:
     DONE = "DONE"
 
 class SagaStatus:
-    RUNNING = "RUNNING"
+    RUNNING = "RUNNING" #RUNNING = going forward, COMPENSATING = undoing, COMPLETED/CANCELLED = finished
     COMPENSATING = "COMPENSATING"
     COMPLETED = "COMPLETED"
     CANCELLED = "CANCELLED"
@@ -41,5 +40,5 @@ class SagaState(Base):
     step:Mapped[str] = mapped_column(String(30))
     status:Mapped[str] = mapped_column(String(20))
     reason:Mapped[str | None] = mapped_column(String(200), nullable=True)
-    history:Mapped[list] = mapped_column(JSON().with_variant(JSONB(), "postgresql"), default=list)
+    history:Mapped[list] = mapped_column(JSON().with_variant(JSONB(), "postgresql"), default=list) #every event received for this order, in order (JSONB on Postgres)
     updated_at:Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())

@@ -1,3 +1,8 @@
+#here is decided every enxt step i nthe saga
+#the complete path is ReserveStock -> ChargePayment -> CreateDelivery -> COMPLETED
+#if the stock fails there is nothing to undo
+#if the payment fails ReleaseStock -> CANCELLED
+#if the delivery fails RefundPayment -> ReleaseStock -> CANCELLED
 import logging
 from functools import wraps
 from sqlalchemy import select
@@ -8,13 +13,13 @@ from app.outbox import add_event
 
 log = logging.getLogger("order.saga")
 GROUP = "order-service"
-TOPICS = ["inventory-events", "payment-events", "delivery-events"] #answers we listen to
+TOPICS = ["inventory-events", "payment-events", "delivery-events"] #topics where we send commands to the other services
 INVENTORY_COMMANDS = "inventory-commands"
 PAYMENT_COMMANDS = "payment-commands"
 DELIVERY_COMMANDS = "delivery-commands"
 
 def start_saga(db: Session, order: models.Order) -> None:
-    """Called by POST /orders, in the same transaction that creates the order."""
+    """called by POST /orders, in the same transaction that creates the order"""
     db.add(models.SagaState(order_id=order.id,step=Step.RESERVING_STOCK,status=SagaStatus.RUNNING,history=["OrderCreated"]))
     add_event(db, INVENTORY_COMMANDS, "ReserveStock", order.id, book_id=order.book_id, qty=order.qty)
 
@@ -33,11 +38,13 @@ def saga_handler(fn):
     return wrapper
 
 def _start_compensation(state: models.SagaState, first_step: str, reason: str) -> None:
+    """switch the saga to undo th ethings and remember why it failed"""
     state.status = SagaStatus.COMPENSATING
     state.step = first_step
     state.reason = reason
 
 def _cancel(order: models.Order, state: models.SagaState) -> None:
+    """final state after the saga was undone"""
     order.status = OrderStatus.CANCELLED
     state.status = SagaStatus.CANCELLED
     state.step = Step.DONE
@@ -48,7 +55,7 @@ def _cancel(order: models.Order, state: models.SagaState) -> None:
 @saga_handler #T1
 def on_stock_reserved(db, event, order, state):
     state.step = Step.CHARGING_PAYMENT
-    add_event(db, PAYMENT_COMMANDS, "ChargePayment", order.id, amount_cents=event["amount_cents"])
+    add_event(db, PAYMENT_COMMANDS, "ChargePayment", order.id, amount_cents=event["amount_cents"]) #amount_cents comes from inventory (price × qty)
 
 @saga_handler #T2
 def on_payment_charged(db, event, order, state):
@@ -94,7 +101,7 @@ def on_payment_refunded(db, event, order, state):
 def on_stock_released(db, event, order, state):
     _cancel(order, state)
 
-HANDLERS = {
+HANDLERS = {   #which function handles which incoming event
     "StockReserved":on_stock_reserved,
     "StockFailed":on_stock_failed,
     "PaymentCharged":on_payment_charged,

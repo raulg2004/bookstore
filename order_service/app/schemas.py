@@ -1,10 +1,10 @@
 from datetime import datetime
 from pydantic import BaseModel, ConfigDict, Field
-class OrderCreate(BaseModel):
+class OrderCreate(BaseModel): #what the client sends
     book_id:int
     qty:int = Field(gt=0)  #must be at least 1
-class OrderOut(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
+class OrderOut(BaseModel): #what the API returns
+    model_config = ConfigDict(from_attributes=True) #lets Pydantic read directly from SQLAlchemy objects
     id:int
     book_id:int
     qty:int

@@ -15,7 +15,7 @@ logging.basicConfig(level=logging.INFO)
 SERVICE_NAME= os.environ.get("SERVICE_NAME", "delivery")
 
 @asynccontextmanager
-async def lifespan(app: FastAPI):
+async def lifespan(app: FastAPI): #on startup create tables, start the outbox relay and the Kafka consumer threads and after yield stop them
     Base.metadata.create_all(bind=engine)
     stop = threading.Event()
     threading.Thread(target=relay_loop, args=(stop,), daemon=True, name="outbox-relay").start()
@@ -36,7 +36,7 @@ def health(db:Session=Depends(get_db)):
         raise HTTPException(status_code=503, detail="unreachable database")
     return {"service": SERVICE_NAME, "status":"Good Bro"}
 
-def _find(db: Session, order_id: int) -> models.Delivery | None:
+def _find(db: Session, order_id: int) -> models.Delivery | None: #get the delivery for an order, or None
     return db.scalar(select(models.Delivery).where(models.Delivery.order_id == order_id))
 
 @app.post("/deliveries", response_model=schemas.DeliveryOut, status_code=201)

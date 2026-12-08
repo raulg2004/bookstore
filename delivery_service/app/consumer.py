@@ -10,10 +10,10 @@ from app.database import SessionLocal
 
 log = logging.getLogger("consumer")
 BOOTSTRAP = os.environ.get("KAFKA_BOOTSTRAP_SERVERS", "kafka:9092")
-Handler = Callable[[Session, dict], None]
+Handler = Callable[[Session, dict], None] #the hanndler receives the DB sesion and the event as a dict
 
 def process_message(event: dict, handlers: dict[str, Handler]) -> None:
-    """run the handler for this message type inside ONE database transaction."""
+    """run the handler for this message type inside ONE database transaction"""
     handler = handlers.get(event.get("type"))
     if handler is None:
         return  #a message type this service does not care about
@@ -22,11 +22,15 @@ def process_message(event: dict, handlers: dict[str, Handler]) -> None:
         db.commit()
 
 def run_consumer(stop: threading.Event, group_id: str, topics: list[str], handlers: dict[str, Handler]) -> None:
+    """reads the messages from Kafka in a loop and sends them to their handler"""
+    #group.id = one group per service, so each service gets every message once
+    #auto.offset.rest=earliest so that a new group starts reading from the beginning
+    #enable.auto.commit=False to tell Kafka that we are "done" after the DB commit
     consumer = Consumer({"bootstrap.servers": BOOTSTRAP, "group.id": group_id, "auto.offset.reset": "earliest", "enable.auto.commit": False, "allow.auto.create.topics": True, "topic.metadata.refresh.interval.ms": 10000,})
     consumer.subscribe(topics)
     try:
         while not stop.is_set():
-            msg = consumer.poll(1.0)
+            msg = consumer.poll(1.0) #wait up to 1 second for a message
             if msg is None:
                 continue
             if msg.error():
@@ -38,7 +42,7 @@ def run_consumer(stop: threading.Event, group_id: str, topics: list[str], handle
                 consumer.commit(message=msg, asynchronous=False)
             except Exception:
                 log.exception("Could not handle message, retrying")
-                consumer.seek(TopicPartition(msg.topic(), msg.partition(), msg.offset()))
-                time.sleep(2)
+                consumer.seek(TopicPartition(msg.topic(), msg.partition(), msg.offset())) #go back to the same message so it is read again (at-least-once)
+                time.sleep(2) #short pause so we don't retry in a tight loop
     finally:
         consumer.close()

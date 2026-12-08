@@ -3,38 +3,27 @@ import logging
 import os
 import threading
 import time
+from collections.abc import Callable
 from confluent_kafka import Consumer, TopicPartition
-from sqlalchemy import select
-from app import models
+from sqlalchemy.orm import Session
 from app.database import SessionLocal
 
-log = logging.getLogger("inventory.consumer")
+log = logging.getLogger("consumer")
 BOOTSTRAP = os.environ.get("KAFKA_BOOTSTRAP_SERVERS", "kafka:9092")
-TOPIC = "order-events"
+Handler = Callable[[Session, dict], None]
 
-def handle_order_created(event: dict) -> None:
+def process_message(event: dict, handlers: dict[str, Handler]) -> None:
+    """run the handler for this message type inside ONE database transaction."""
+    handler = handlers.get(event.get("type"))
+    if handler is None:
+        return  #a message type this service does not care about
     with SessionLocal() as db:
-        #later we'll replace it with an inbox table
-        existing = db.scalar(select(models.Reservation).where(models.Reservation.order_id == event["order_id"]))
-        if existing:
-            log.info("Order %s already handled, skipping", event["order_id"])
-            return
-
-        book = db.get(models.Book, event["book_id"], with_for_update=True)
-        if book is not None and book.available >= event["qty"]:
-            book.reserved += event["qty"]
-            status = "RESERVED"
-        else:
-            status = "FAILED"
-
-        db.add(models.Reservation(order_id=event["order_id"], book_id=event["book_id"], qty=event["qty"], status=status,))
+        handler(db, event)
         db.commit()
-        log.info("Order %s -> %s", event["order_id"], status)
 
-
-def run_consumer(stop: threading.Event) -> None:
-    consumer = Consumer({"bootstrap.servers":BOOTSTRAP, "group.id":"inventory-service", "auto.offset.reset":"earliest", "enable.auto.commit":False,})
-    consumer.subscribe([TOPIC])
+def run_consumer(stop: threading.Event, group_id: str, topics: list[str], handlers: dict[str, Handler]) -> None:
+    consumer = Consumer({"bootstrap.servers": BOOTSTRAP, "group.id": group_id, "auto.offset.reset": "earliest", "enable.auto.commit": False, "allow.auto.create.topics": True, "topic.metadata.refresh.interval.ms": 10000})
+    consumer.subscribe(topics)
     try:
         while not stop.is_set():
             msg = consumer.poll(1.0)
@@ -44,9 +33,8 @@ def run_consumer(stop: threading.Event) -> None:
                 log.warning("Kafka: %s", msg.error())
                 continue
             try:
-                event = json.loads(msg.value())
-                if event.get("type") == "OrderCreated":
-                    handle_order_created(event)
+                process_message(json.loads(msg.value()), handlers)
+                #telling Kafka we are done only after our database transaction committed
                 consumer.commit(message=msg, asynchronous=False)
             except Exception:
                 log.exception("Could not handle message, retrying")

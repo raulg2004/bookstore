@@ -1,0 +1,20 @@
+import os
+
+class SimulatedCrash(Exception):
+    """it is for the process dying at an unlucky moment"""
+
+class Faults:
+    """switches we can flip while the system runs (PUT /admin/faults) to break things on purpose"""
+    def __init__(self) -> None:
+        #order service: crash right after the DB commit
+        self.crash_after_commit = os.environ.get("CRASH_AFTER_COMMIT", "false").lower() == "true"
+        #every service: the outbox relay sends each message twice
+        self.duplicate_publish = False
+        #payment service: decline every charge
+        self.fail_payments = False
+        #delivery service: fail every delivery
+        self.fail_deliveries = False
+
+    def as_dict(self) -> dict:
+        return dict(vars(self))
+faults = Faults()

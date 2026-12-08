@@ -6,10 +6,12 @@ from fastapi import Depends, FastAPI, HTTPException
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 from app.database import Base, engine, get_db
-from app import models, schemas
+from app import admin, models, schemas
 from contextlib import asynccontextmanager
 from app.faults import SimulatedCrash, faults
+from app.handlers import GROUP, HANDLERS, TOPICS, start_saga
 from app.kafka_client import publish
+from app.consumer import run_consumer
 from app.outbox import relay_loop
 
 logging.basicConfig(level=logging.INFO)
@@ -21,10 +23,13 @@ async def lifespan(app: FastAPI):
     Base.metadata.create_all(bind=engine)
     stop = threading.Event()
     threading.Thread(target=relay_loop, args=(stop,), daemon=True, name="outbox-relay").start()
+    threading.Thread(
+        target=run_consumer, args=(stop, GROUP, TOPICS, HANDLERS), daemon=True, name="kafka-consumer").start()
     yield
     stop.set()
 
 app = FastAPI(title="Order service", lifespan=lifespan)
+app.include_router(admin.router)
 
 @app.get("/health")
 def health(db:Session=Depends(get_db)):
@@ -36,19 +41,17 @@ def health(db:Session=Depends(get_db)):
 
 @app.post("/orders", response_model=schemas.OrderOut, status_code=201)
 def create_order(payload: schemas.OrderCreate, db: Session = Depends(get_db)):
-    event_id = str(uuid.uuid4())
     order = models.Order(book_id=payload.book_id, qty=payload.qty)
     db.add(order)
     db.flush()  #gives the order its id, but nothing is committed yet
-    #the event is saved in our database, not sent anywhere
-    db.add(models.OutboxEvent(event_id=event_id,aggregate_id=str(order.id),event_type="OrderCreated",topic="order-events",
-        payload={"event_id": event_id,"type": "OrderCreated","order_id": order.id,"book_id": order.book_id,"qty": order.qty,},))
-    db.commit()  #order + outbox row become permanent together, or not at all
+    start_saga(db, order)  #saga state + the first command (ReserveStock) go into the outbox
+    db.commit()  #order + saga state + outbox row become permanent together, or not at all
     db.refresh(order)
 
     if faults.crash_after_commit:
-        #same crash as for dual-write, but now it is harmless the even is in an outbox
+        #now it is harmless, the first command is safe in the outbox
         raise SimulatedCrash("process died after the commit")
+
     return order
 
 @app.get("/orders", response_model=list[schemas.OrderOut])
@@ -62,15 +65,9 @@ def get_order(order_id: int, db: Session = Depends(get_db)):
         raise HTTPException(status_code=404, detail="Order not found")
     return order
 
-@app.get("/admin/outbox", response_model=list[schemas.OutboxOut])
-def list_outbox(db: Session = Depends(get_db)):
-    return db.scalars(select(models.OutboxEvent).order_by(models.OutboxEvent.id)).all()
-
-@app.get("/admin/faults")
-def get_faults():
-    return {"crash_after_commit": faults.crash_after_commit}
-
-@app.put("/admin/faults")
-def set_faults(body: schemas.FaultsIn):
-    faults.crash_after_commit = body.crash_after_commit
-    return {"crash_after_commit": faults.crash_after_commit}
+@app.get("/orders/{order_id}/saga", response_model=schemas.SagaOut)
+def get_saga(order_id: int, db: Session = Depends(get_db)):
+    state = db.scalar(select(models.SagaState).where(models.SagaState.order_id == order_id))
+    if state is None:
+        raise HTTPException(status_code=404, detail="Saga not found")
+    return state

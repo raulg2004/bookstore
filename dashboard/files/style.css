@@ -1,0 +1,7 @@
+body { font-family: sans-serif; max-width: 960px; margin: 20px auto; padding: 0 12px; }
+table { border-collapse: collapse; width: 100%; }
+th, td { border: 1px solid #ccc; padding: 4px 8px; text-align: left; }
+button { margin: 2px; }
+#message { background: #eef; padding: 8px; }
+.COMPLETED { color: green; }
+.CANCELLED { color: red; }

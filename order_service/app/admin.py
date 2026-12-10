@@ -4,6 +4,9 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.faults import faults
 from app.outbox import OutboxEvent
+from app.inbox import ProcessedMessage
+from app import locks
+from app import consumer
 
 router = APIRouter(prefix="/admin", tags=["admin"]) #debug endpoints, not part of the real bookstore API
 
@@ -15,6 +18,15 @@ def list_outbox(db: Session = Depends(get_db)):
             {"id":r.id, "type":r.event_type, "topic":r.topic, "order_id":r.aggregate_id, "event_id":r.event_id, "created_at":r.created_at, "published_at":r.published_at}
             for r in rows
         ]
+
+@router.get("/inbox")
+def list_inbox(db: Session = Depends(get_db)):
+    rows = db.scalars(select(ProcessedMessage).order_by(ProcessedMessage.processed_at)).all()
+    return {
+        "processed_count": len(rows),
+        "duplicates_skipped": consumer.duplicates_skipped,
+        "messages": [{"message_id": r.message_id, "processed_at": r.processed_at} for r in rows],
+    }
 
 @router.get("/faults")
 def get_faults():
@@ -29,3 +41,11 @@ def set_faults(changes: dict[str, bool]):
     for name, value in changes.items():
         setattr(faults, name, value)
     return faults.as_dict()
+
+@router.get("/locks")
+def list_locks():
+    """the semantic locks currently held in Redis"""
+    try:
+        return locks.list_locks()
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail=f"Redis unavailable: {exc}")

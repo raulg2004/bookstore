@@ -14,6 +14,8 @@ class Faults:
         self.fail_payments = False
         #delivery service: fail every delivery
         self.fail_deliveries = False
+        #order service: switch the Redis lock OFF to show the problem it solves
+        self.disable_isolation = False
 
     def as_dict(self) -> dict: #current value of every switch, shown by GET /admin/faults
         return dict(vars(self))

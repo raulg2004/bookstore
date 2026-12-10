@@ -23,6 +23,15 @@ services:
       timeout: 10s
       retries: 12
       start_period: 20s
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6380:6379"   #6380 on your Mac, so it does not clash with a Redis you may have installed
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
 
   #just one database per service
   order_db:
@@ -82,6 +91,7 @@ services:
     depends_on:
       order_db: {condition: service_healthy}
       kafka: {condition: service_healthy}
+      redis: {condition: service_healthy}
 
   inventory_service:
     build: ./inventory_service
@@ -107,6 +117,7 @@ services:
     volumes: ["./payment_service/app:/code/app"]
     depends_on:
       payment_db: {condition: service_healthy}
+      kafka: {condition: service_healthy}
 
   delivery_service:
     build: ./delivery_service
@@ -119,6 +130,13 @@ services:
     volumes: ["./delivery_service/app:/code/app"]
     depends_on:
       delivery_db: {condition: service_healthy}
+      kafka: {condition: service_healthy}
+
+  dashboard:
+    build: ./dashboard
+    ports: ["8080:8000"]
+    extra_hosts: ["host.docker.internal:host-gateway"] #lets the dashboard reach the services' ports on any OS
+    depends_on: [order_service, inventory_service, payment_service, delivery_service]
 
 volumes:
   order_db_data:

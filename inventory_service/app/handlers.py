@@ -14,9 +14,9 @@ def reserve_stock(db: Session, cmd: dict) -> None:
     if book is None:
         status, reason = "FAILED", "unknown book"
     elif book.available < cmd["qty"]:
-        status, reason = "FAILED", f"not enough stock (available: {book.available})"
+        status, reason = "FAILED", f"not enough stock (available: {book.available}), try next day boss"
     else:
-        book.reserved += cmd["qty"] #only "reserved" goes up, stock changes only when the book is really sold
+        book.reserved += cmd["qty"] #only "reserved" goes up, after the saga completes the copies stay reserved, like the sold (available = stock - reserved)
         status, reason = "RESERVED", None
 
     db.add(models.Reservation( #save the reservation even if it failed, so we keep a record

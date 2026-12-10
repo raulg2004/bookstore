@@ -14,7 +14,7 @@ def publish(topic: str, key: str, payload: dict) -> None:
         if err is not None:
             errors.append(err)
 
-    # messages with the same key always go to the same partition, so they stay in order
+    #messages with the same key always go to the same partition, so they stay in order
     _producer.produce(topic, key=key, value=json.dumps(payload), on_delivery=on_delivery)
     remaining = _producer.flush(10) #wait up to 10s and returns how many messages are still not sent
     if remaining or errors:

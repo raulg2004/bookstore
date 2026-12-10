@@ -18,7 +18,7 @@ def charge_payment(db: Session, cmd: dict) -> None:
         status=PaymentStatus.FAILED if declined else PaymentStatus.CHARGED,
     ))
     if declined:
-        add_event(db, EVENTS, "PaymentFailed", cmd["order_id"], reason="card declined")
+        add_event(db, EVENTS, "PaymentFailed", cmd["order_id"], reason="card declined, not dinero")
     else:
         add_event(db, EVENTS, "PaymentCharged", cmd["order_id"])
 

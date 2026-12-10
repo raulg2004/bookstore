@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Bookstore</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <h1>Bookstore</h1>
+  <p id="message">Place an order or press a demo button.</p>
+
+  <h2>1. Place an order</h2>
+  <select id="book"></select>
+  <input id="qty" type="number" value="1" min="1">
+  <button onclick="placeFromForm()">Place order</button>
+
+  <h2>2. Break things on purpose</h2>
+  <div id="switches"></div>
+  <button onclick="resetSwitches().then(refresh)">Turn everything off</button>
+
+  <h2>3. Demos</h2>
+  <p>Every demo first turns all switches off, then sets up its own situation. A switch it needs stays on so you can see it.</p>
+  <p><button onclick="demoHappy()">Normal order</button> Stock, payment and delivery all work.</p>
+  <p><button onclick="demoNoStock()">Out of stock</button> Step 1 fails, so there is nothing to undo.</p>
+  <p><button onclick="demoPaymentFails()">Payment fails</button> The stock is released.</p>
+  <p><button onclick="demoDeliveryFails()">Delivery fails</button> The payment is refunded, then the stock is released.</p>
+  <p><button onclick="demoCrash()">Crash after saving</button> The outbox still sends the message.</p>
+  <p><button onclick="demoTwice()">Messages sent twice</button> The inbox skips the copies.</p>
+  <p><button onclick="demoRace(false)">Two orders at once, Redis lock off</button> The problem: one order is refused for no good reason.</p>
+  <p><button onclick="demoRace(true)">Two orders at once, Redis lock on</button> The fix: the second order gets a 409 and can try again.</p>
+
+  <h2>4. Orders and their saga</h2>
+  <div id="orders"></div>
+
+  <h2>5. Books</h2>
+  <div id="books"></div>
+
+  <h2>6. Redis locks</h2>
+  <div id="locks"></div>
+
+  <h2>7. Outbox (Order Service)</h2>
+  <div id="outbox"></div>
+
+  <h2>8. Inbox</h2>
+  <div id="inbox"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
